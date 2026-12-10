@@ -1,0 +1,144 @@
+### ProcureFlow API - manual tests (VS Code "REST Client" extension)
+@baseUrl = http://localhost:3000
+
+############################################
+# AUTH
+############################################
+
+### Register (expect 201, role is always employee, no passwordHash)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "employee@test.com",
+  "name": "Eden Employee",
+  "password": "password123"
+}
+
+### Register with role (expect 400, role not allowed)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "hacker@test.com",
+  "name": "Hacker",
+  "password": "password123",
+  "role": "admin"
+}
+
+### Duplicate email (expect 409)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "employee@test.com",
+  "name": "Eden Employee",
+  "password": "password123"
+}
+
+### Login (expect 200 with accessToken)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "employee@test.com",
+  "password": "password123"
+}
+
+
+### Captured automatically (used by protected routes from Step 4)
+@token = {{login.response.body.accessToken}}
+
+### Wrong password (expect 401 "Invalid credentials")
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "employee@test.com",
+  "password": "wrong-password"
+}
+
+### Unknown email (expect 401, SAME message as wrong password)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "nobody@test.com",
+  "password": "password123"
+}
+
+### Missing fields (expect 400)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{}
+
+############################################
+# USERS (currently open; will be protected in Step 4)
+############################################
+
+### Create user (expect 201, no passwordHash in response)
+# @name createUser
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "abel@test.com",
+  "name": "Abel",
+  "password": "password123"
+}
+
+### Captured automatically from the response above (send createUser first)
+@userId = {{createUser.response.body.id}}
+
+### Duplicate email (expect 409)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "abel@test.com",
+  "name": "Abel",
+  "password": "password123"
+}
+
+### Invalid email and short password (expect 400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "not-an-email",
+  "name": "A",
+  "password": "123"
+}
+
+### Extra field (expect 400, whitelist)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "x@test.com",
+  "name": "Xavier",
+  "password": "password123",
+  "isAdmin": true
+}
+
+### List users
+GET {{baseUrl}}/users
+
+### Get one user
+GET {{baseUrl}}/users/{{userId}}
+
+### Invalid UUID (expect 400)
+GET {{baseUrl}}/users/123
+
+### Update user
+PATCH {{baseUrl}}/users/{{userId}}
+Content-Type: application/json
+
+{
+  "name": "Abel Updated"
+}
+
+### Delete user (expect 204)
+DELETE {{baseUrl}}/users/{{userId}}
