@@ -142,3 +142,63 @@ Content-Type: application/json
 
 ### Delete user (expect 204)
 DELETE {{baseUrl}}/users/{{userId}}
+
+
+
+
+
+############################################
+# STEP 4: GUARDS AND ROLES
+############################################
+
+### Admin login (requires ADMIN_EMAIL/ADMIN_PASSWORD in .env)
+# @name adminLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@test.com",
+  "password": "change-me-too"
+}
+
+@adminToken = {{adminLogin.response.body.accessToken}}
+
+### Employee login
+# @name employeeLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "employee@test.com",
+  "password": "password123"
+}
+
+@employeeToken = {{employeeLogin.response.body.accessToken}}
+
+### No token (expect 401)
+GET {{baseUrl}}/users
+
+### Employee token on admin route (expect 403)
+GET {{baseUrl}}/users
+Authorization: Bearer {{employeeToken}}
+
+### Admin token on admin route (expect 200)
+GET {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
+
+### Current user (expect 200, no passwordHash)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{employeeToken}}
+
+### Current user, no token (expect 401)
+GET {{baseUrl}}/auth/me
+
+### Register is still public (expect 201)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "another@test.com",
+  "name": "Another",
+  "password": "password123"
+}
