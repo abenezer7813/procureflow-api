@@ -1,17 +1,30 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { Role } from '../common/enums/role.enum.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { User, SafeUser } from './entities/user.entity.js';
+import { ConfigService } from '@nestjs/config';
 
 
 @Injectable()
 export class UsersService {
-  private readonly users = new Map<string, User>();
+   private readonly users = new Map<string, User>();
   private static readonly SALT_ROUNDS = 10;
+  private readonly logger = new Logger(UsersService.name);
 
+  constructor(private readonly config: ConfigService) {}
+
+  async onModuleInit() {
+    const email = this.config.get<string>('ADMIN_EMAIL');
+    const password = this.config.get<string>('ADMIN_PASSWORD');
+    if (!email || !password) return;
+    if (this.findByEmail(email)) return;
+
+    await this.create({ email, name: 'Admin', password, role: Role.ADMIN });
+    this.logger.log(`Seeded admin user: ${email}`);
+  }
   async create(dto: CreateUserDto): Promise<SafeUser> {
     const email = dto.email.toLowerCase();
     if (this.findByEmail(email)) {
