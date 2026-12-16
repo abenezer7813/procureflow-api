@@ -148,7 +148,7 @@ DELETE {{baseUrl}}/users/{{userId}}
 
 
 ############################################
-# STEP 4: GUARDS AND ROLES
+### STEP 4: GUARDS AND ROLES
 ############################################
 
 ### Admin login (requires ADMIN_EMAIL/ADMIN_PASSWORD in .env)
@@ -158,9 +158,9 @@ Content-Type: application/json
 
 {
   "email": "admin@test.com",
-  "password": "change-me-too"
+  "password": "admin@123"
 }
-
+###
 @adminToken = {{adminLogin.response.body.accessToken}}
 
 ### Employee login
@@ -172,7 +172,7 @@ Content-Type: application/json
   "email": "employee@test.com",
   "password": "password123"
 }
-
+###
 @employeeToken = {{employeeLogin.response.body.accessToken}}
 
 ### No token (expect 401)
@@ -202,3 +202,71 @@ Content-Type: application/json
   "name": "Another",
   "password": "password123"
 }
+
+
+
+
+############################################
+# SUPPLIERS
+############################################
+
+### Create supplier (admin, expect 201)
+# @name createSupplier
+POST {{baseUrl}}/suppliers
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Acme Office Supplies",
+  "contactEmail": "sales@acme.test",
+  "contactPhone": "+251911000000"
+}
+
+@supplierId = {{createSupplier.response.body.id}}
+
+### Create supplier as employee (expect 403)
+POST {{baseUrl}}/suppliers
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "name": "Should Fail Inc",
+  "contactEmail": "x@test.com"
+}
+
+### List suppliers (any authenticated role, expect 200)
+GET {{baseUrl}}/suppliers
+Authorization: Bearer {{employeeToken}}
+
+### Get one supplier
+GET {{baseUrl}}/suppliers/{{supplierId}}
+Authorization: Bearer {{employeeToken}}
+
+### Update supplier (admin only)
+PATCH {{baseUrl}}/suppliers/{{supplierId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "contactPhone": "+251911111111"
+}
+
+### Upload logo (admin only) — put a real image at test-assets/logo.png first
+POST {{baseUrl}}/suppliers/{{supplierId}}/logo
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=----boundary
+
+------boundary
+Content-Disposition: form-data; name="file"; filename="logo.png"
+Content-Type: image/png
+
+< ./test-assets/logo.png
+------boundary--
+
+### Upload logo with wrong file type (rename a .txt to .png and try it, expect 422)
+
+### Upload logo too large (>2MB file, expect 422)
+
+### Delete supplier (admin only, expect 204)
+DELETE {{baseUrl}}/suppliers/{{supplierId}}
+Authorization: Bearer {{adminToken}}
