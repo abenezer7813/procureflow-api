@@ -61,7 +61,7 @@ export class SuppliersController {
 
   @Roles(Role.ADMIN)
   @Post(':id/logo')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_LOGO_SIZE } }))
   async uploadLogo(
     @Param('id', ParseUUIDPipe) id: string,
     @UploadedFile(
