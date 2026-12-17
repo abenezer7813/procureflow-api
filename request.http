@@ -284,7 +284,8 @@ Content-Type: application/json
   "contactPhone": "+251911111111"
 }
 
-### Upload logo (admin only) — put a real image at test-assets/logo.png first
+### Upload logo (admin only, expect 200 wrapped response with /uploads/suppliers/<id>.webp)
+### Uses the committed 1x1 PNG test asset (test-assets/logo.png).
 POST {{baseUrl}}/suppliers/{{supplierId}}/logo
 Authorization: Bearer {{adminToken}}
 Content-Type: multipart/form-data; boundary=----boundary
@@ -296,7 +297,17 @@ Content-Type: image/png
 < ./test-assets/logo.png
 ------boundary-->
 
-### Upload logo with wrong file type (rename a .txt to .png and try it, expect 422)
+### Upload logo with forged MIME/filename (expect 422: magic bytes are text, not PNG)
+POST {{baseUrl}}/suppliers/{{supplierId}}/logo
+Authorization: Bearer {{adminToken}}
+Content-Type: multipart/form-data; boundary=----boundary
+
+------boundary
+Content-Disposition: form-data; name="file"; filename="fake-logo.png"
+Content-Type: image/png
+
+< ./test-assets/fake-logo.png
+------boundary-->
 
 ### Upload logo too large (>2MB file, expect 422)
 
