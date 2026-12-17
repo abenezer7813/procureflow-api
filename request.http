@@ -1,6 +1,9 @@
 ### ProcureFlow API - manual tests (VS Code "REST Client" extension)
 @baseUrl = http://localhost:3000
 
+# NOTE: success responses are wrapped as { success: true, data, requestId } (Step 8).
+# Error responses are { success: false, statusCode, error, message, path, requestId, timestamp }.
+
 ############################################
 # AUTH
 ############################################
@@ -48,7 +51,7 @@ Content-Type: application/json
 
 
 ### Captured automatically (used by protected routes from Step 4)
-@token = {{login.response.body.accessToken}}
+@token = {{login.response.body.data.accessToken}}
 
 ### Wrong password (expect 401 "Invalid credentials")
 POST {{baseUrl}}/auth/login
@@ -91,7 +94,7 @@ Content-Type: application/json
 }
 
 ### Captured automatically from the response above (send createUser first)
-@userId = {{createUser.response.body.id}}
+@userId = {{createUser.response.body.data.id}}
 
 ### Duplicate email (expect 409)
 POST {{baseUrl}}/users
@@ -167,7 +170,7 @@ Content-Type: application/json
   "password": "admin@123"
 }
 ###
-@adminToken = {{adminLogin.response.body.accessToken}}
+@adminToken = {{adminLogin.response.body.data.accessToken}}
 
 ### Employee login
 # @name employeeLogin
@@ -179,7 +182,7 @@ Content-Type: application/json
   "password": "password123"
 }
 ###
-@employeeToken = {{employeeLogin.response.body.accessToken}}
+@employeeToken = {{employeeLogin.response.body.data.accessToken}}
 
 ### No token (expect 401)
 GET {{baseUrl}}/users
@@ -227,7 +230,7 @@ Content-Type: application/json
 }
 
 ###
-@supplierId = {{createSupplier.response.body.id}}
+@supplierId = {{createSupplier.response.body.data.id}}
 
 ### Create supplier as employee (expect 403)
 POST {{baseUrl}}/suppliers
@@ -296,7 +299,7 @@ Content-Type: application/json
   ]
 }
 ###
-@requestId = {{createRequest.response.body.id}}
+@requestId = {{createRequest.response.body.data.id}}
 
 ### Edit the draft (owner, expect 200, totalAmount recalculated)
 PATCH {{baseUrl}}/requests/{{requestId}}
@@ -365,7 +368,7 @@ Content-Type: application/json
   ]
 }
 ###
-@poRequestId = {{poRequest.response.body.id}}
+@poRequestId = {{poRequest.response.body.data.id}}
 
 ### Try to create PO before approval (expect 409 - only approved requests)
 POST {{baseUrl}}/purchase-orders
@@ -394,7 +397,7 @@ Content-Type: application/json
   "requestId": "{{poRequestId}}"
 }
 ###
-@poId = {{createPO.response.body.id}}
+@poId = {{createPO.response.body.data.id}}
 
 ### Duplicate PO for same request (expect 409)
 POST {{baseUrl}}/purchase-orders
