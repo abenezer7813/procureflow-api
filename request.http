@@ -75,12 +75,13 @@ Content-Type: application/json
 {}
 
 ############################################
-# USERS (currently open; will be protected in Step 4)
+# USERS (admin only, protected in Step 4)
 ############################################
 
-### Create user (expect 201, no passwordHash in response)
+### Create user (admin, expect 201, no passwordHash in response)
 # @name createUser
 POST {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
@@ -94,6 +95,7 @@ Content-Type: application/json
 
 ### Duplicate email (expect 409)
 POST {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
@@ -104,6 +106,7 @@ Content-Type: application/json
 
 ### Invalid email and short password (expect 400)
 POST {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
@@ -114,6 +117,7 @@ Content-Type: application/json
 
 ### Extra field (expect 400, whitelist)
 POST {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
@@ -125,15 +129,19 @@ Content-Type: application/json
 
 ### List users
 GET {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
 
 ### Get one user
 GET {{baseUrl}}/users/{{userId}}
+Authorization: Bearer {{adminToken}}
 
 ### Invalid UUID (expect 400)
 GET {{baseUrl}}/users/123
+Authorization: Bearer {{adminToken}}
 
 ### Update user
 PATCH {{baseUrl}}/users/{{userId}}
+Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {
@@ -142,9 +150,7 @@ Content-Type: application/json
 
 ### Delete user (expect 204)
 DELETE {{baseUrl}}/users/{{userId}}
-
-
-
+Authorization: Bearer {{adminToken}}
 
 
 ############################################
@@ -204,8 +210,6 @@ Content-Type: application/json
 }
 
 
-
-
 ############################################
 # SUPPLIERS
 ############################################
@@ -222,6 +226,7 @@ Content-Type: application/json
   "contactPhone": "+251911000000"
 }
 
+###
 @supplierId = {{createSupplier.response.body.id}}
 
 ### Create supplier as employee (expect 403)
@@ -261,7 +266,7 @@ Content-Disposition: form-data; name="file"; filename="logo.png"
 Content-Type: image/png
 
 < ./test-assets/logo.png
-------boundary--
+------boundary-->
 
 ### Upload logo with wrong file type (rename a .txt to .png and try it, expect 422)
 
@@ -270,3 +275,162 @@ Content-Type: image/png
 ### Delete supplier (admin only, expect 204)
 DELETE {{baseUrl}}/suppliers/{{supplierId}}
 Authorization: Bearer {{adminToken}}
+
+
+############################################
+# REQUESTS
+############################################
+
+### Create a draft request (any authenticated role, expect 201)
+# @name createRequest
+POST {{baseUrl}}/requests
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "title": "New laptops for onboarding",
+  "supplierId": "{{supplierId}}",
+  "items": [
+    { "description": "Laptop 14-inch", "quantity": 3, "unitPrice": 850 },
+    { "description": "Docking station", "quantity": 3, "unitPrice": 90 }
+  ]
+}
+###
+@requestId = {{createRequest.response.body.id}}
+
+### Edit the draft (owner, expect 200, totalAmount recalculated)
+PATCH {{baseUrl}}/requests/{{requestId}}
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "description": "Laptop 14-inch", "quantity": 4, "unitPrice": 850 }
+  ]
+}
+
+### Another employee tries to view it (expect 403)
+GET {{baseUrl}}/requests/{{requestId}}
+Authorization: Bearer {{adminToken}}
+
+### Submit it (owner, expect 200, status -> submitted)
+POST {{baseUrl}}/requests/{{requestId}}/submit
+Authorization: Bearer {{employeeToken}}
+
+### Owner tries to edit after submit (expect 409)
+PATCH {{baseUrl}}/requests/{{requestId}}
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{ "title": "Should fail" }
+
+### Employee tries to approve (expect 403)
+POST {{baseUrl}}/requests/{{requestId}}/approve
+Authorization: Bearer {{employeeToken}}
+
+### Manager/admin approves (expect 200, status -> approved)
+POST {{baseUrl}}/requests/{{requestId}}/approve
+Authorization: Bearer {{adminToken}}
+
+### Approving again (expect 409 — already approved)
+POST {{baseUrl}}/requests/{{requestId}}/approve
+Authorization: Bearer {{adminToken}}
+
+### Procurement/admin marks ordered (expect 200)
+POST {{baseUrl}}/requests/{{requestId}}/order
+Authorization: Bearer {{adminToken}}
+
+### Marks received (expect 200)
+POST {{baseUrl}}/requests/{{requestId}}/receive
+Authorization: Bearer {{adminToken}}
+
+### Reject flow on a fresh request (create one, submit it, then reject with a reason, expect 200 + rejectionReason set)
+
+
+############################################
+# PURCHASE ORDERS
+############################################
+
+### Create a fresh request to turn into a PO
+# @name poRequest
+POST {{baseUrl}}/requests
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "title": "Office chairs",
+  "supplierId": "{{supplierId}}",
+  "items": [
+    { "description": "Ergonomic chair", "quantity": 5, "unitPrice": 200 }
+  ]
+}
+###
+@poRequestId = {{poRequest.response.body.id}}
+
+### Try to create PO before approval (expect 409 - only approved requests)
+POST {{baseUrl}}/purchase-orders
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "requestId": "{{poRequestId}}"
+}
+
+### Submit the request
+POST {{baseUrl}}/requests/{{poRequestId}}/submit
+Authorization: Bearer {{employeeToken}}
+
+### Approve the request (manager/admin)
+POST {{baseUrl}}/requests/{{poRequestId}}/approve
+Authorization: Bearer {{adminToken}}
+
+### Create PO from the approved request (procurement/admin, expect 201)
+# @name createPO
+POST {{baseUrl}}/purchase-orders
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "requestId": "{{poRequestId}}"
+}
+###
+@poId = {{createPO.response.body.id}}
+
+### Duplicate PO for same request (expect 409)
+POST {{baseUrl}}/purchase-orders
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "requestId": "{{poRequestId}}"
+}
+
+### Employee tries to create PO (expect 403)
+POST {{baseUrl}}/purchase-orders
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "requestId": "{{poRequestId}}"
+}
+
+### List purchase orders (manager/procurement/admin, expect 200)
+GET {{baseUrl}}/purchase-orders
+Authorization: Bearer {{adminToken}}
+
+### Get one purchase order
+GET {{baseUrl}}/purchase-orders/{{poId}}
+Authorization: Bearer {{adminToken}}
+
+### Employee tries to list POs (expect 403)
+GET {{baseUrl}}/purchase-orders
+Authorization: Bearer {{employeeToken}}
+
+### PO for unknown request (expect 404)
+POST {{baseUrl}}/purchase-orders
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "requestId": "00000000-0000-0000-0000-000000000000"
+}
