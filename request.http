@@ -217,7 +217,7 @@ Content-Type: application/json
 # SECURITY / THROTTLING (Step 9)
 ############################################
 
-### Rate limit check (login): repeat this request quickly (> 10 within 60s (hardcoded stricter auth limit))
+### Rate limit check (login): repeat this request 11+ times within 60s (hardcoded stricter auth limit)
 ### Expect 429 with standard error shape: { success:false, statusCode:429, error:"Too Many Requests", message:"ThrottlerException: Too Many Requests", path, requestId, timestamp }
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
