@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -16,6 +17,7 @@ const AUTH_THROTTLE = {
   },
 };
 
+@ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -26,6 +28,7 @@ export class AuthController {
   @Public()
   @Throttle(AUTH_THROTTLE)
   @Post('register')
+  @ApiOperation({ summary: 'Register a new employee account (public)' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -34,11 +37,14 @@ export class AuthController {
   @Throttle(AUTH_THROTTLE)
   @Post('login')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Login and receive a JWT access token (public, rate-limited)' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
 
+  @ApiBearerAuth('bearer')
   @Get('me')
+  @ApiOperation({ summary: 'Get the current authenticated user' })
   me(@CurrentUser() user: JwtPayload) {
     return this.usersService.findOne(user.sub);
   }
