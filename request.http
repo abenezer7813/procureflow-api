@@ -473,3 +473,19 @@ Content-Type: application/json
 {
   "requestId": "00000000-0000-0000-0000-000000000000"
 }
+
+
+############################################
+# WEBSOCKET NOTIFICATIONS (Step 11)
+############################################
+# REST Client cannot consume socket.io directly. Use two terminals:
+#
+# 1) Admin listener (receives request:awaiting-approval):
+#    node test-assets/ws-listener.mjs
+#
+# 2) Employee listener (receives request:approved for their own request):
+#    WS_EMAIL=employee@test.com WS_PASSWORD=password123 node test-assets/ws-listener.mjs
+#
+# Then send the REQUESTS submit/approve calls above. The admin listener should print
+# request:awaiting-approval; the employee listener should print request:approved.
+# Override WS_URL if the API is not on http://localhost:3000.
