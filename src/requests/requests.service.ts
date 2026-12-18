@@ -49,6 +49,10 @@ export class RequestsService {
     return this.requests.get(id);
   }
 
+  findForAnalysis(id: string, user: JwtPayload): PurchaseRequest {
+    return this.findOneFor(id, user);
+  }
+
   update(id: string, requesterId: string, dto: UpdateRequestDto): PurchaseRequest {
     const request = this.getOwnDraftOrThrow(id, requesterId);
     if (dto.title) request.title = dto.title;
