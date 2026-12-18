@@ -2,6 +2,8 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { randomUUID } from 'crypto';
 import { Role } from '../common/enums/role.enum.js';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { RequestNotificationPayload } from '../notifications/events/request-notification.js';
 import { CreateRequestDto } from './dto/create-request.dto.js';
 import { UpdateRequestDto } from './dto/update-request.dto.js';
 import { PurchaseRequest, RequestLineItem, RequestStatus } from './entities/request.entity.js';
@@ -9,6 +11,8 @@ import { PurchaseRequest, RequestLineItem, RequestStatus } from './entities/requ
 @Injectable()
 export class RequestsService {
   private readonly requests = new Map<string, PurchaseRequest>();
+
+  constructor(private readonly notifications: NotificationsService) {}
 
   create(requesterId: string, dto: CreateRequestDto): PurchaseRequest {
     const now = new Date();
@@ -63,13 +67,16 @@ export class RequestsService {
   }
 
   submit(id: string, requesterId: string): PurchaseRequest {
-    return this.transitionOwnOrThrow(id, requesterId, RequestStatus.DRAFT, RequestStatus.SUBMITTED);
+    const request = this.transitionOwnOrThrow(id, requesterId, RequestStatus.DRAFT, RequestStatus.SUBMITTED);
+    this.notifications.requestAwaitingApproval(this.toNotificationPayload(request));
+    return request;
   }
 
   approve(id: string, approverId: string): PurchaseRequest {
     const request = this.transitionOrThrow(id, RequestStatus.SUBMITTED, RequestStatus.APPROVED);
     request.decidedById = approverId;
     request.decidedAt = new Date();
+    this.notifications.requestApproved(request.requesterId, this.toNotificationPayload(request));
     return request;
   }
 
@@ -131,5 +138,17 @@ export class RequestsService {
 
   private computeTotal(items: RequestLineItem[]): number {
     return Math.round(items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0) * 100) / 100;
+  }
+
+  private toNotificationPayload(request: PurchaseRequest): RequestNotificationPayload {
+    return {
+      id: request.id,
+      title: request.title,
+      status: request.status,
+      totalAmount: request.totalAmount,
+      supplierId: request.supplierId,
+      updatedAt: request.updatedAt,
+      decidedById: request.decidedById,
+    };
   }
 }
