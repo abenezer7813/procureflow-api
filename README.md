@@ -1,132 +1,170 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# ProcureFlow API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+ProcureFlow is a NestJS capstone backend for a purchase request and approval workflow. It uses in-memory storage (`Map` in services), JWT authentication, role-based authorization, request lifecycle rules, WebSocket notifications, and an AI-assisted request analysis endpoint with a safe fallback.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Stack
 
-## Description
+- NestJS 12 (ESM, Node platform)
+- TypeScript
+- class-validator / class-transformer (global `ValidationPipe`)
+- Passport JWT + bcrypt
+- @nestjs/throttler
+- Socket.IO gateway (`@nestjs/websockets`)
+- sharp (supplier logo processing)
+- Swagger (`@nestjs/swagger`) at `/api/docs`
+- Vitest
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Setup
 
 ```bash
-$ npm install
+npm install
+cp .env.example .env
 ```
 
-## Compile and run the project
+Edit `.env` with real values (never commit secrets).
+
+## Run
 
 ```bash
 # development
-$ npm run start
+npm run start:dev
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+# production build/run
+npm run build
+npm run start:prod
 ```
 
-## Run tests
+API base URL: `http://localhost:3000` (default).  
+Swagger docs: `http://localhost:3000/api/docs`.
+
+## Environment variables
+
+See `.env.example`.
+
+- `PORT` - HTTP port (default `3000`)
+- `CORS_ORIGIN` - allowed browser origin
+- `JWT_SECRET` / `JWT_EXPIRES_IN` - JWT signing config
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` - optional admin seed on startup
+- `THROTTLE_TTL_MS` / `THROTTLE_LIMIT` - global rate limit window/max
+- `AI_ENABLED` - enable/disable AI analysis (`true`/`false`)
+- `AI_BASE_URL` - OpenAI-compatible base URL (default OpenAI)
+- `AI_API_KEY` - provider API key (secret)
+- `AI_MODEL` - model name
+- `AI_TIMEOUT_MS` - AI request timeout; fallback is used on timeout/error
+
+## Response format
+
+Global interceptor wraps successful JSON responses:
+
+```json
+{ "success": true, "data": "...", "requestId": "..." }
+```
+
+`204 No Content` responses remain empty.
+
+Global exception filter returns errors as:
+
+```json
+{
+  "success": false,
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": "...",
+  "path": "/requests",
+  "requestId": "...",
+  "timestamp": "2026-01-01T00:00:00.000Z"
+}
+```
+
+## Roles and access (high level)
+
+Roles: `admin`, `manager`, `procurement_officer`, `employee`.
+
+- Public: `POST /auth/register`, `POST /auth/login`, `GET /` (and Swagger docs route)
+- Authenticated: `GET /auth/me`, suppliers read, requests (ownership rules apply)
+- Admin only: `/users/*`, supplier create/update/delete/logo upload
+- Manager/Admin: approve/reject requests, read purchase orders
+- Procurement/Admin: mark ordered/received, create purchase orders
+- Manager/Procurement/Admin: `POST /requests/:id/analyze`
+
+Registration always creates an `employee`. Admin can be seeded from env on startup.
+
+## Core workflow
+
+Request status flow:
+
+`DRAFT -> SUBMITTED -> APPROVED -> ORDERED -> RECEIVED`
+
+Rejected path: `SUBMITTED -> REJECTED` (reason required).
+
+Invalid transitions return `409 Conflict`. Ownership/role violations return `403`.
+
+## API testing (manual)
+
+Use `request.http` (VS Code REST Client). It contains captured tokens/ids and cases for:
+
+- auth/register/login and guard checks
+- users CRUD (admin)
+- suppliers CRUD + logo upload (valid PNG and forged-bytes case)
+- request lifecycle (submit/approve/reject/order/receive)
+- purchase order creation from approved request
+- AI analysis endpoint
+- throttling checks
+
+## WebSocket notifications
+
+Socket.IO gateway authenticates the handshake JWT (`auth.token` or `Authorization: Bearer ...`) and joins:
+
+- `role:<role>` room
+- `user:<userId>` room
+
+Events:
+- `request:awaiting-approval` -> emitted to manager/admin rooms when a request is submitted
+- `request:approved` -> emitted only to the request owner's user room when approved
+
+Manual check (two terminals):
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+node test-assets/ws-listener.mjs
+WS_EMAIL=employee@test.com WS_PASSWORD=password123 node test-assets/ws-listener.mjs
 ```
 
-## Deployment
+Then submit/approve a request via `request.http`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## AI analysis
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+`POST /requests/:id/analyze` returns:
+
+```json
+{
+  "summary": "...",
+  "riskLevel": "low|medium|high",
+  "flags": ["..."],
+  "recommendation": "approve|review|reject",
+  "source": "ai|fallback"
+}
+```
+
+The service sends only request data needed for analysis. It uses a timeout (`AI_TIMEOUT_MS`) and returns a deterministic `fallback` result when AI is disabled, missing credentials, slow, or returns invalid output. AI is advisory only and does not change request status.
+
+## Security
+
+- **AuthN:** JWT bearer tokens (`JWT_SECRET`, expiry via `JWT_EXPIRES_IN`); protected by default via global `JwtAuthGuard`, with explicit `@Public()` opt-out.
+- **AuthZ:** global `RolesGuard` + `@Roles()` metadata for RBAC.
+- **Passwords:** bcrypt hashing; login uses a dummy hash compare path to reduce timing differences for unknown emails.
+- **Validation:** global `ValidationPipe` with `whitelist`, `forbidNonWhitelisted`, and `transform`.
+- **Transport/security headers:** `helmet()` enabled; CORS restricted by `CORS_ORIGIN`.
+- **Rate limiting:** global throttler plus stricter limits on auth register/login endpoints.
+- **Uploads:** multer file-size limit + MIME/type checks + magic-byte validation; images resized/re-encoded with sharp to WebP (corrupt/invalid image -> 422).
+- **Errors/logging:** consistent error shape via global filter; request-id middleware logs method/path/status/duration and propagates `x-request-id`.
+- **Secrets:** `.env` is ignored; `.env.example` contains placeholders only. Rotate any exposed keys immediately.
+- **Known limitation:** in-memory storage is non-persistent and not multi-instance safe.
+
+## Tests
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm test
+npm run test:e2e
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Current automated tests are focused unit tests (guards, uploads, notifications, AI service behavior). Manual end-to-end checks are in `request.http`.
