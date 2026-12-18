@@ -476,6 +476,20 @@ Content-Type: application/json
 
 
 ############################################
+# AI REQUEST ANALYSIS (Step 12)
+############################################
+
+### Analyze a request (manager/procurement/admin, expect 200)
+### Returns { summary, riskLevel, flags, recommendation, source }.
+### source is "ai" when the provider responds, or "fallback" on timeout/error/disabled AI.
+POST {{baseUrl}}/requests/{{requestId}}/analyze
+Authorization: Bearer {{adminToken}}
+
+### Employee cannot analyze (expect 403)
+POST {{baseUrl}}/requests/{{requestId}}/analyze
+Authorization: Bearer {{employeeToken}}
+
+############################################
 # WEBSOCKET NOTIFICATIONS (Step 11)
 ############################################
 # REST Client cannot consume socket.io directly. Use two terminals:
